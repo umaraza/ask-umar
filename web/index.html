@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My Assistant</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100vh; height: 100dvh; display: flex;
+         font-family: system-ui, sans-serif; color: #fff;
+         background: linear-gradient(120deg, #25a8f3 0%, #1389ee 50%, #0a6fe6 100%); }
+  select, button, textarea, input { font: inherit; border-radius: 12px; padding: 9px 14px; }
+  button { cursor: pointer; color: #fff; background: rgba(255,255,255,.22);
+           border: 1px solid rgba(255,255,255,.4); transition: background .15s; }
+  button:hover { background: rgba(255,255,255,.34); }
+
+  aside { width: 270px; flex-shrink: 0; display: flex; flex-direction: column; gap: 12px;
+          padding: 14px; background: rgba(255,255,255,.16);
+          border-right: 1px solid rgba(255,255,255,.28);
+          -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+  #brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 19px;
+           padding: 4px 4px 2px; }
+  #brand img { height: 30px; }
+  #list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+  .chatrow { display: flex; align-items: center; border-radius: 12px; color: #0a3761;
+             background: rgba(255,255,255,.3); }
+  .chatrow:hover { background: rgba(255,255,255,.5); }
+  .chatrow.active { background: #fff; color: #1f1f1f; box-shadow: 0 8px 20px rgba(0,45,110,.25); }
+  .chatrow span { flex: 1; padding: 10px 12px; cursor: pointer; overflow: hidden;
+                  white-space: nowrap; text-overflow: ellipsis; }
+  .chatrow button { border: 0; background: none; color: inherit; padding: 4px 12px; opacity: .6; }
+  .chatrow button:hover { background: none; opacity: 1; }
+  #account { font-size: 13px; opacity: .9; overflow: hidden; text-overflow: ellipsis; padding: 0 4px; }
+
+  main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  header { display: flex; align-items: center; justify-content: flex-end; gap: 10px;
+           padding: 12px 16px; border-bottom: 1px solid rgba(255,255,255,.22); }
+  select { color: #1f1f1f; background: #fff; border: 0; box-shadow: 0 6px 16px rgba(0,45,110,.2); }
+  #menu { display: none; margin-right: auto; }
+  #chat { flex: 1; overflow-y: auto; padding: 22px 16px; }
+  #col { max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+  .msg { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55;
+         padding: 12px 16px; border-radius: 18px; }
+  .user { align-self: flex-end; max-width: 85%; color: #0a3761;
+          background: rgba(255,255,255,.38); border: 1px solid rgba(255,255,255,.45); }
+  .bot { align-self: flex-start; max-width: 100%; color: #1f1f1f; background: #fff;
+         box-shadow: 0 12px 30px rgba(0,45,110,.25); }
+  pre, code { font-family: ui-monospace, monospace; background: #eaf1f8; color: #14304d;
+              border-radius: 8px; }
+  .user pre, .user code { background: rgba(255,255,255,.5); }
+  pre { padding: 10px; overflow-x: auto; margin: 6px 0; }
+  code { padding: 1px 5px; }
+
+  footer { padding: 12px 16px 20px; }
+  #box { max-width: 760px; margin: 0 auto; display: flex; gap: 10px; }
+  textarea { flex: 1; resize: none; height: 54px; color: #1f1f1f; background: #fff; border: 0;
+             outline: none; box-shadow: 0 10px 26px rgba(0,45,110,.25); }
+  textarea::placeholder, input::placeholder { color: #7a8794; }
+  #send { background: #fff; color: #0a6fe6; border: 0; font-weight: 600; padding: 0 22px;
+          box-shadow: 0 10px 26px rgba(0,45,110,.25); }
+  #send:hover { background: #eef6ff; }
+
+  #auth { position: fixed; inset: 0; z-index: 10; display: none; align-items: center;
+          justify-content: center;
+          background: linear-gradient(120deg, #25a8f3 0%, #1389ee 50%, #0a6fe6 100%); }
+  #auth form { width: 360px; max-width: 90%; display: flex; flex-direction: column; gap: 12px;
+               padding: 30px 28px; border-radius: 22px; background: #fff; color: #1f1f1f;
+               box-shadow: 0 24px 60px rgba(0,45,110,.35); }
+  #auth h2 { margin: 0 0 8px; text-align: center; font-size: 26px; }
+  #auth input { color: #1f1f1f; background: #f3f6fa; border: 1px solid #d9e2ec; outline: none; }
+  #auth input:focus { border-color: #1389ee; }
+  #auth button[type=submit] { background: #0f7fea; color: #fff; border: 0; font-weight: 600; }
+  #auth button[type=submit]:hover { background: #0a6fe6; }
+  #signup { background: #fff; color: #0f7fea; border: 1px solid #0f7fea; }
+  #signup:hover { background: #eef6ff; }
+  #autherr { color: #d93025; min-height: 20px; font-size: 14px; }
+
+  @media (max-width: 700px) {
+    aside { display: none; position: fixed; inset: 0 auto 0 0; z-index: 5; background: #1389ee; }
+    aside.open { display: flex; }
+    #menu { display: block; }
+  }
+
+  #avatar { width: 48px; height: 48px; padding: 0; border-radius: 50%; overflow: hidden;
+            border: 2px solid #fff; background: #fff; box-shadow: 0 6px 16px rgba(0,45,110,.3); }
+  #avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  #about { position: fixed; inset: 0; z-index: 20; display: none; align-items: center;
+           justify-content: center; background: rgba(5,40,90,.45); }
+  #aboutcard { width: 380px; max-width: 90%; padding: 30px 28px; border-radius: 22px;
+               background: #fff; color: #1f1f1f; text-align: center;
+               box-shadow: 0 24px 60px rgba(0,45,110,.35); }
+  #aboutcard img { width: 130px; height: 130px; border-radius: 50%; object-fit: cover;
+                   box-shadow: 0 10px 26px rgba(0,45,110,.25); }
+  #aboutcard h2 { margin: 14px 0 4px; }
+  #aboutcard p { margin: 6px 0; color: #55606b; }
+  #aboutcard a { display: inline-block; margin-top: 14px; padding: 10px 20px; border-radius: 12px;
+                 background: #0a66c2; color: #fff; text-decoration: none; font-weight: 600; }
+  #aboutcard small { display: block; margin-top: 16px; color: #8a96a3; }
+  #aboutclose { margin-top: 16px; background: #fff; color: #0f7fea; border: 1px solid #0f7fea; }
+  #aboutclose:hover { background: #eef6ff; }
+</style>
+</head>
+<body>
+<div id="auth">
+  <form id="authform">
+    <h2 id="authname"></h2>
+    <input id="email" type="email" placeholder="Email" autocomplete="username" required>
+    <input id="password" type="password" placeholder="Password (8+ characters)"
+           autocomplete="current-password" required>
+    <div id="autherr"></div>
+    <button type="submit">Log in</button>
+    <button type="button" id="signup">Create account</button>
+  </form>
+</div>
+
+<div id="about">
+  <div id="aboutcard">
+    <img src="me.jpg" alt="Muhammad Umar Raza">
+    <h2>Muhammad Umar Raza</h2>
+    <p>DevOps Engineer</p>
+    <p>Ask Umar is my self-hosted AI assistant. For questions or feedback, contact me on LinkedIn.</p>
+    <a href="https://www.linkedin.com/in/muhammad-umar-raza-devops" target="_blank" rel="noopener">Connect on LinkedIn</a>
+    <button id="aboutclose" type="button">Close</button>
+  </div>
+</div>
+
+<aside id="side">
+  <div id="brand">
+    <img src="logo.png" alt="" onerror="this.style.display='none'">
+    <span id="appname"></span>
+  </div>
+  <button id="new">+ New chat</button>
+  <div id="list"></div>
+  <div id="account"></div>
+  <button id="logout">Log out</button>
+  <button id="aboutbtn">About the Creator</button>
+</aside>
+
+<main>
+  <header>
+    <button id="menu">&#9776;</button>
+    <select id="model"></select>
+    <button id="avatar" title="About the Creator"><img src="me.jpg" alt="About"></button>
+  </header>
+  <div id="chat"><div id="col"></div></div>
+  <footer>
+    <div id="box">
+      <textarea id="input" placeholder="Type your message..."></textarea>
+      <button id="send">Send</button>
+    </div>
+  </footer>
+</main>
+
+<script>
+// ---- Setting you can change ----
+const APP_NAME = 'Ask Umar';
+// --------------------------------
+
+const $ = id => document.getElementById(id);
+document.title = APP_NAME;
+$('appname').textContent = APP_NAME;
+$('authname').textContent = APP_NAME;
+
+const chatEl = $('chat'), colEl = $('col'), modelEl = $('model'), inputEl = $('input'),
+      sendEl = $('send'), listEl = $('list'), authEl = $('auth'), sideEl = $('side');
+
+let chatId = null;
+let controller = null;
+
+function fmt(text) {
+  const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  return text.split('```').map((part, i) => {
+    if (i % 2) return '<pre>' + esc(part.replace(/^[^\n]*\n/, '')) + '</pre>';
+    return esc(part)
+      .replace(/`([^`\n]+)`/g, '<code>$1</code>')
+      .replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>');
+  }).join('');
+}
+
+function addMsg(role, text) {
+  const el = document.createElement('div');
+  el.className = 'msg ' + role;
+  el.innerHTML = fmt(text);
+  colEl.appendChild(el);
+  chatEl.scrollTop = chatEl.scrollHeight;
+  return el;
+}
+
+async function api(path, method = 'GET', body) {
+  const res = await fetch('/app/' + path, {
+    method,
+    headers: body ? { 'Content-Type': 'application/json' } : {},
+    body: body ? JSON.stringify(body) : undefined
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    if (res.status === 401 && path !== 'login') showAuth();
+    throw new Error(data.error || 'Error ' + res.status);
+  }
+  return data;
+}
+
+function showAuth() {
+  authEl.style.display = 'flex';
+}
+
+async function showApp(email) {
+  authEl.style.display = 'none';
+  $('password').value = '';
+  $('account').textContent = email;
+  newChat();
+  try {
+    const data = await api('models');
+    modelEl.innerHTML = '';
+    for (const name of data.models) {
+      const opt = document.createElement('option');
+      opt.value = opt.textContent = name;
+      modelEl.appendChild(opt);
+    }
+  } catch (e) {
+    addMsg('bot', '[Error: ' + e.message + ']');
+  }
+  loadChats().catch(() => {});
+}
+
+function markActive() {
+  for (const row of listEl.children) {
+    row.classList.toggle('active', Number(row.dataset.id) === chatId);
+  }
+}
+
+async function loadChats() {
+  const data = await api('chats');
+  listEl.innerHTML = '';
+  for (const c of data.chats) {
+    const row = document.createElement('div');
+    row.className = 'chatrow';
+    row.dataset.id = c.id;
+    const title = document.createElement('span');
+    title.textContent = c.title;
+    title.onclick = () => openChat(c.id);
+    const del = document.createElement('button');
+    del.textContent = '\u00d7';
+    del.title = 'Delete chat';
+    del.onclick = async () => {
+      if (!confirm('Delete this chat?')) return;
+      await api('chats/' + c.id, 'DELETE');
+      if (c.id === chatId) newChat();
+      loadChats().catch(() => {});
+    };
+    row.append(title, del);
+    listEl.appendChild(row);
+  }
+  markActive();
+}
+
+function newChat() {
+  if (controller) controller.abort();
+  chatId = null;
+  colEl.innerHTML = '';
+  sideEl.classList.remove('open');
+  markActive();
+  inputEl.focus();
+}
+
+async function openChat(id) {
+  if (controller) controller.abort();
+  const data = await api('chats/' + id);
+  chatId = id;
+  colEl.innerHTML = '';
+  for (const m of data.messages) addMsg(m.role === 'user' ? 'user' : 'bot', m.content);
+  sideEl.classList.remove('open');
+  markActive();
+}
+
+async function send() {
+  const text = inputEl.value.trim();
+  if (!text || controller) return;
+  inputEl.value = '';
+  addMsg('user', text);
+  const bubble = addMsg('bot', '...');
+  controller = new AbortController();
+  sendEl.textContent = 'Stop';
+  let answer = '';
+  try {
+    const res = await fetch('/app/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ chat_id: chatId, model: modelEl.value, message: text }),
+      signal: controller.signal
+    });
+    if (res.status === 401) showAuth();
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      throw new Error(data.error || 'Server returned ' + res.status);
+    }
+    chatId = Number(res.headers.get('X-Chat-Id')) || chatId;
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      answer += decoder.decode(value, { stream: true });
+      bubble.innerHTML = fmt(answer);
+      chatEl.scrollTop = chatEl.scrollHeight;
+    }
+  } catch (e) {
+    const note = e.name === 'AbortError' ? '[Stopped]' : '[Error: ' + e.message + ']';
+    bubble.innerHTML = fmt(answer ? answer + '\n\n' + note : note);
+  }
+  controller = null;
+  sendEl.textContent = 'Send';
+  inputEl.focus();
+  loadChats().catch(() => {});
+}
+
+async function auth(mode) {
+  $('autherr').textContent = '';
+  try {
+    const data = await api(mode, 'POST', { email: $('email').value, password: $('password').value });
+    showApp(data.email);
+  } catch (e) {
+    $('autherr').textContent = e.message;
+  }
+}
+
+$('authform').onsubmit = e => { e.preventDefault(); auth('login'); };
+$('signup').onclick = () => auth('signup');
+$('logout').onclick = async () => {
+  if (controller) controller.abort();
+  await api('logout', 'POST').catch(() => {});
+  colEl.innerHTML = '';
+  listEl.innerHTML = '';
+  showAuth();
+};
+$('new').onclick = newChat;
+$('menu').onclick = () => sideEl.classList.toggle('open');
+sendEl.onclick = () => controller ? controller.abort() : send();
+inputEl.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); }
+});
+
+const aboutEl = $('about');
+$('avatar').onclick = $('aboutbtn').onclick = () => {
+  aboutEl.style.display = 'flex';
+  sideEl.classList.remove('open');
+};
+$('aboutclose').onclick = () => { aboutEl.style.display = 'none'; };
+aboutEl.onclick = e => { if (e.target === aboutEl) aboutEl.style.display = 'none'; };
+
+api('me').then(me => showApp(me.email)).catch(() => showAuth());
+</script>
+</body>
+</html>
