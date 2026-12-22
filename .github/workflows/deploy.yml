@@ -30,3 +30,11 @@ jobs:
           docker build -t $REPO:ask-umar-web ./web
           docker push $REPO:ask-umar-backend
           docker push $REPO:ask-umar-web
+
+      - name: Deploy to ECS
+        run: |
+          aws ecs update-service \
+            --cluster ask-umar-cluster \
+            --service ask-umar-service \
+            --force-new-deployment \
+            --query service.serviceName --output text
