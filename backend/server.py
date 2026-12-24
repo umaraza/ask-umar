@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-import hashlib, hmac, json, os, re, secrets, sqlite3, time, traceback, urllib.request
+import hashlib, hmac, json, os, re, secrets, sqlite3, threading, time, traceback, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 # ---- Settings you can change ----
@@ -9,6 +9,17 @@ OLLAMA = os.environ.get('OLLAMA_URL', 'http://127.0.0.1:11434')
 PORT = 8000
 MODEL_NAMES = {'Ask Umar': 'llama3.2:1b'}
 SESSION_DAYS = 30
+MEMORY_MODEL = 'llama3.2:1b'   # model that picks out facts about the user
+MEMORY_LIMIT = 20              # how many remembered facts go into each chat
+MEMORY_PROMPT = '''Extract facts the user states about themselves (name, job, city, likes, projects).
+Return JSON: {"facts": ["..."]}. Each fact is one short sentence starting with "The user".
+If the message has no personal facts (questions, requests, greetings), return {"facts": []}.
+
+Examples:
+"my name is Sara" -> {"facts": ["The user's name is Sara."]}
+"who am I?" -> {"facts": []}
+"I live in Berlin and work as a nurse" -> {"facts": ["The user lives in Berlin.", "The user works as a nurse."]}
+"write me a poem" -> {"facts": []}'''
 # ---------------------------------
 
 DB = os.path.join(os.environ.get('STATE_DIRECTORY', '.'), 'chat.db')
@@ -50,6 +61,8 @@ def init_db():
             title TEXT NOT NULL, updated REAL NOT NULL);
         CREATE TABLE IF NOT EXISTS messages(id INTEGER PRIMARY KEY, chat_id INTEGER NOT NULL,
             role TEXT NOT NULL, content TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS memories(id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL,
+            fact TEXT NOT NULL, created REAL NOT NULL, UNIQUE(user_id, fact));
     ''')
     con.close()
 
@@ -60,6 +73,42 @@ def hash_pw(password, salt):
 
 def sha(text):
     return hashlib.sha256(text.encode()).hexdigest()
+
+
+def system_prompt(user_id):
+    found = rows('SELECT fact FROM memories WHERE user_id = ? ORDER BY id DESC LIMIT ?',
+                 (user_id, MEMORY_LIMIT))
+    if not found:
+        return SYSTEM_PROMPT
+    facts = '\n'.join('- ' + r['fact'] for r in reversed(found))
+    return (SYSTEM_PROMPT + '\n\nYou remember these facts about the user from earlier chats. '
+            'Use them when relevant:\n' + facts)
+
+
+def remember(user_id, text):
+    try:
+        payload = json.dumps({
+            'model': MEMORY_MODEL,
+            'stream': False,
+            'options': {'temperature': 0},
+            'format': {'type': 'object',
+                       'properties': {'facts': {'type': 'array', 'items': {'type': 'string'}}},
+                       'required': ['facts']},
+            'messages': [{'role': 'system', 'content': MEMORY_PROMPT},
+                         {'role': 'user', 'content': text[:2000]}],
+        }).encode()
+        request = urllib.request.Request(OLLAMA + '/api/chat', data=payload,
+                                         headers={'Content-Type': 'application/json'})
+        with urllib.request.urlopen(request, timeout=120) as resp:
+            content = json.load(resp)['message']['content']
+        facts = json.loads(content).get('facts', [])
+        for fact in (facts if isinstance(facts, list) else [])[:5]:
+            fact = str(fact).strip()[:200]
+            if fact:
+                execute('INSERT OR IGNORE INTO memories(user_id, fact, created) VALUES(?,?,?)',
+                        (user_id, fact, time.time()))
+    except Exception:
+        traceback.print_exc()
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -228,7 +277,7 @@ class Handler(BaseHTTPRequestHandler):
         payload = json.dumps({
             'model': model,
             'stream': True,
-            'messages': [{'role': 'system', 'content': SYSTEM_PROMPT}] + history,
+            'messages': [{'role': 'system', 'content': system_prompt(user['id'])}] + history,
         }).encode()
         try:
             request = urllib.request.Request(OLLAMA + '/api/chat', data=payload,
@@ -263,6 +312,7 @@ class Handler(BaseHTTPRequestHandler):
             execute('INSERT INTO messages(chat_id, role, content) VALUES(?,?,?)',
                     (chat_id, 'assistant', answer))
         execute('UPDATE chats SET updated = ? WHERE id = ?', (time.time(), chat_id))
+        threading.Thread(target=remember, args=(user['id'], text), daemon=True).start()
 
 
 if __name__ == '__main__':
