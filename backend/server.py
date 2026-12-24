@@ -75,16 +75,17 @@ def sha(text):
     return hashlib.sha256(text.encode()).hexdigest()
 
 
-def system_prompt(user_id):
+def start_messages(user_id):
+    messages = [{'role': 'system', 'content': SYSTEM_PROMPT}]
     found = rows('SELECT fact FROM memories WHERE user_id = ? ORDER BY id DESC LIMIT ?',
                  (user_id, MEMORY_LIMIT))
-    if not found:
-        return SYSTEM_PROMPT
-    facts = '\n'.join('- ' + r['fact'] for r in reversed(found))
-    return (SYSTEM_PROMPT + '\n\nYou have a long-term memory of this user. '
-            'This is what you already know about them:\n' + facts +
-            '\n\nWhen the user asks about themselves, answer directly from this memory. '
-            'Never say that you cannot remember or that you have no information about them.')
+    if found:
+        facts = '\n'.join('- ' + r['fact'] for r in reversed(found))
+        messages.append({'role': 'user', 'content':
+                         'Before we start, remember these facts about me (I am the user):\n' + facts})
+        messages.append({'role': 'assistant', 'content':
+                         'Got it. I know these facts about you and will use them when I answer.'})
+    return messages
 
 
 def remember(user_id, text):
@@ -279,7 +280,7 @@ class Handler(BaseHTTPRequestHandler):
         payload = json.dumps({
             'model': model,
             'stream': True,
-            'messages': [{'role': 'system', 'content': system_prompt(user['id'])}] + history,
+            'messages': start_messages(user['id']) + history,
         }).encode()
         try:
             request = urllib.request.Request(OLLAMA + '/api/chat', data=payload,
