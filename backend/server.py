@@ -81,8 +81,10 @@ def system_prompt(user_id):
     if not found:
         return SYSTEM_PROMPT
     facts = '\n'.join('- ' + r['fact'] for r in reversed(found))
-    return (SYSTEM_PROMPT + '\n\nYou remember these facts about the user from earlier chats. '
-            'Use them when relevant:\n' + facts)
+    return (SYSTEM_PROMPT + '\n\nYou have a long-term memory of this user. '
+            'This is what you already know about them:\n' + facts +
+            '\n\nWhen the user asks about themselves, answer directly from this memory. '
+            'Never say that you cannot remember or that you have no information about them.')
 
 
 def remember(user_id, text):
